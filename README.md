@@ -20,7 +20,7 @@ Uninstalled or unauthenticated agents are skipped gracefully — you only need w
 | Agent ID | Tool | How Quota Is Collected | Default TTL | `override` |
 |---|---|---|---|---|
 | `claude` | **Claude Code** | Reads `~/.claude/.credentials.json` OAuth token (read-only) and queries `api.anthropic.com/api/oauth/usage`; falls back to cache or `~/.verre/state.json` on failure | 300 s | `true` |
-| `codex` | **Codex (via Magpie)** | Runs `magpie quota --json`, averages `provider == "codex"` subscription windows (`5h`, `7d`), and lists per-account remaining percentages in `detail` | 120 s | `true` |
+| `codex` | **Codex (via Magpie)** | Queries Magpie's local HTTP gateway (`GET /v1/magpie/quotas` from `~/.config/magpie/gateway.json`, zero subprocesses; falls back to `magpie quota --json`), averages `provider == "codex"` subscription windows (`5h`, `7d`), and lists per-account remaining percentages in `detail` | 120 s | `true` |
 | `antigravity` | **Antigravity** | Runs `agy usage --json` | 180 s | `false` |
 | `kiro` | **Kiro** | Opens `kiro-cli`'s `data.sqlite3` read-only (`?mode=ro`) to query AWS `getUsageLimits` (refreshes expired token via `kiro-cli whoami -f json`), reporting Monthly plan and active Bonus credits | 180 s | `true` |
 | `devin` | **Devin** | Reads `credentials.toml` (`windsurf_api_key`) and calls `GetUserStatus`, reporting `7d` (plus `1d` when capped or consumed) | 180 s | `true` |
@@ -229,6 +229,8 @@ Validation limits enforced by Verre:
 | `AGENT_QUOTA_HOME` | Directory for local TTL cache and `429` backoff (`cache.json`) | `~/.agent-quota` |
 | `CLAUDE_CONFIG_DIR` | Override Claude Code config directory | `~/.claude` |
 | `DEVIN_CONFIG_DIR` | Override Devin config directory | Platform default (`%APPDATA%\Devin` / `~/.config/devin`) |
+| `MAGPIE_GATEWAY_ADDR` | Override Magpie local HTTP gateway address (e.g. `127.0.0.1:3425`) | Auto-read from `~/.config/magpie/gateway.json` |
+| `MAGPIE_CONFIG_DIR` | Override Magpie config directory | `~/.config/magpie` |
 | `AGENT_QUOTA_PYTHON` | Override Python binary used by `scripts/run-sync.ps1` | Auto-detected |
 | `AGENT_QUOTA_PYTHONW` | Override `pythonw.exe` used by `scripts/install-task.ps1` | Auto-detected |
 

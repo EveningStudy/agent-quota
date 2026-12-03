@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +50,8 @@ def _account_name(entry: dict[str, Any], index: int) -> str:
 
 
 def parse_magpie_codex(payload: Any, observed_at: int | None = None) -> AgentQuota:
+    if isinstance(payload, dict) and isinstance(payload.get("data"), list):
+        payload = payload["data"]
     if not isinstance(payload, list):
         raise ProviderError("Unexpected magpie quota payload (expected JSON array)")
 
@@ -124,9 +129,47 @@ def parse_magpie_codex(payload: Any, observed_at: int | None = None) -> AgentQuo
     )
 
 
+def _magpie_gateway_addr() -> str | None:
+    env_addr = os.environ.get("MAGPIE_GATEWAY_ADDR")
+    if env_addr and env_addr.strip():
+        return env_addr.strip()
+    config_root = os.environ.get("MAGPIE_CONFIG_DIR")
+    gw_path = (
+        Path(config_root) / "gateway.json"
+        if config_root
+        else Path.home() / ".config" / "magpie" / "gateway.json"
+    )
+    if gw_path.is_file():
+        try:
+            data = json.loads(gw_path.read_text(encoding="utf-8"))
+            addr = data.get("addr") if isinstance(data, dict) else None
+            if isinstance(addr, str) and addr.strip():
+                return addr.strip()
+        except (OSError, json.JSONDecodeError):
+            pass
+    return None
+
+
+def _collect_from_gateway(addr: str) -> Any | None:
+    url = addr if addr.startswith(("http://", "https://")) else f"http://{addr}"
+    url = url.rstrip("/") + "/v1/magpie/quotas"
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
+        return None
+
+
 def collect() -> AgentQuota:
+    addr = _magpie_gateway_addr()
+    if addr:
+        payload = _collect_from_gateway(addr)
+        if payload is not None:
+            return parse_magpie_codex(payload)
+
     binary = find_magpie_binary()
     if not binary:
-        raise ProviderError("magpie binary not found")
+        raise ProviderError("magpie binary not found and local gateway unavailable")
     payload = run_json_cmd([binary, "quota", "--json"], timeout=20.0)
     return parse_magpie_codex(payload)

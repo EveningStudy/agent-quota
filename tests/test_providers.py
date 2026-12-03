@@ -72,6 +72,28 @@ class TestCodexMagpie(unittest.TestCase):
         self.assertIsNone(quota.limits[0].detail)
         self.assertAlmostEqual(quota.limits[0].used_percent, 20.0)
 
+    def test_parses_gateway_list_envelope(self) -> None:
+        payload = {
+            "object": "list",
+            "data": [
+                {
+                    "provider": "codex",
+                    "kind": "subscription",
+                    "alias": "Plus 1",
+                    "windows": [
+                        {"name": "5 hours", "used": 18, "remaining": 82},
+                        {"name": "7 days", "used": 10, "remaining": 90},
+                        {"name": "Image generation", "lane": "images", "used": 0, "remaining": 100},
+                    ],
+                }
+            ],
+        }
+        quota = parse_magpie_codex(payload, observed_at=3000)
+        self.assertEqual(quota.source, "Magpie · 1 account")
+        self.assertEqual([w.label for w in quota.limits], ["5h", "7d"])
+        self.assertAlmostEqual(quota.limits[0].used_percent, 18.0)
+        self.assertAlmostEqual(quota.limits[1].used_percent, 10.0)
+
 
 class TestAntigravity(unittest.TestCase):
     def test_parses_groups_and_orders_5h_before_7d(self) -> None:
