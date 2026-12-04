@@ -4,12 +4,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from agent_quota.cache import QuotaCache
 from agent_quota.collector import collect_all, sync_to_verre
 from agent_quota.model import AgentQuota, RateLimitWindow
-from agent_quota.providers import ProviderSpec
-from agent_quota.providers.antigravity import parse_antigravity_usage
+from agent_quota.providers import ProviderSpec, antigravity
 from agent_quota.providers.claude import parse_claude_oauth_usage
 from agent_quota.providers.codex_magpie import parse_magpie_codex
 from agent_quota.providers.common import ProviderError, ProviderRateLimitedError
@@ -96,6 +97,31 @@ class TestCodexMagpie(unittest.TestCase):
 
 
 class TestAntigravity(unittest.TestCase):
+    def test_windows_quota_command_disables_the_updater_for_its_child_only(self) -> None:
+        parent_env = {"PATH": r"C:\Tools", "AGY_CLI_DISABLE_AUTO_UPDATE": "1"}
+        windows = SimpleNamespace(name="nt", environ=parent_env)
+        payload = {
+            "command": {
+                "data": {
+                    "groups": [{"buckets": [{"window": "5h", "remaining_fraction": 0.5}]}],
+                }
+            }
+        }
+        with (
+            patch.object(antigravity, "os", windows),
+            patch.object(antigravity, "find_agy_binary", return_value="agy.exe"),
+            patch.object(antigravity, "run_json_cmd", return_value=payload) as run,
+        ):
+            quota = antigravity.collect()
+
+        run.assert_called_once_with(
+            ["agy.exe", "usage", "--json"],
+            timeout=15.0,
+            env={"PATH": r"C:\Tools", "AGY_CLI_DISABLE_AUTO_UPDATE": "true"},
+        )
+        self.assertEqual(parent_env["AGY_CLI_DISABLE_AUTO_UPDATE"], "1")
+        self.assertEqual(quota.agent_id, "antigravity")
+
     def test_parses_groups_and_orders_5h_before_7d(self) -> None:
         payload = {
             "status": "SUCCESS",
@@ -119,7 +145,7 @@ class TestAntigravity(unittest.TestCase):
                 }
             },
         }
-        quota = parse_antigravity_usage(payload, observed_at=1000)
+        quota = antigravity.parse_antigravity_usage(payload, observed_at=1000)
         self.assertFalse(quota.override)
         self.assertEqual(
             [w.label for w in quota.limits],

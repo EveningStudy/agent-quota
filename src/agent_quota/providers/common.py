@@ -58,7 +58,9 @@ def format_number(value: float) -> str:
     return f"{value:,.1f}"
 
 
-def run_json_cmd(args: list[str], timeout: float = 20.0) -> Any:
+def run_json_cmd(
+    args: list[str], timeout: float = 20.0, *, env: dict[str, str] | None = None
+) -> Any:
     creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     try:
         proc = subprocess.run(
@@ -69,6 +71,7 @@ def run_json_cmd(args: list[str], timeout: float = 20.0) -> Any:
             errors="replace",
             timeout=timeout,
             creationflags=creationflags,
+            env=env,
         )
     except FileNotFoundError as exc:
         raise ProviderError(f"Binary not found: {args[0]}") from exc

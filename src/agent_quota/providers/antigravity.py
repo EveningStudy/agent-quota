@@ -78,5 +78,6 @@ def collect() -> AgentQuota:
     binary = find_agy_binary()
     if not binary:
         raise ProviderError("agy binary not found")
-    payload = run_json_cmd([binary, "usage", "--json"], timeout=15.0)
+    env = os.environ | {"AGY_CLI_DISABLE_AUTO_UPDATE": "true"} if os.name == "nt" else None
+    payload = run_json_cmd([binary, "usage", "--json"], timeout=15.0, env=env)
     return parse_antigravity_usage(payload)
